@@ -1,1 +1,48 @@
-Video Planner: проверка связи
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0F1115">
+  <title>Video Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+
+    <section class="screen" data-screen="projects">
+      <header class="topbar">
+        <h1>Video Planner</h1>
+      </header>
+      <div class="content">
+        <p class="hint">Здесь будет список ваших проектов.</p>
+        <button class="btn" type="button" data-go="project">Открыть проект (тест)</button>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="project" hidden>
+      <header class="topbar">
+        <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
+        <h1>Проект</h1>
+      </header>
+      <div class="content">
+        <p class="hint">Здесь будут прогресс проекта и список сцен.</p>
+        <button class="btn" type="button" data-go="scene">Открыть сцену (тест)</button>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="scene" hidden>
+      <header class="topbar">
+        <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
+        <h1>Сцена</h1>
+      </header>
+      <div class="content">
+        <p class="hint">Здесь будет форма создания и редактирования сцены.</p>
+        <button class="btn" type="button" data-back>Вернуться к проекту</button>
+      </div>
+    </section>
+
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
