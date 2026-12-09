@@ -1,5 +1,5 @@
 // Video Planner: логика приложения
-// Этап 2: хранилище (IndexedDB) и переходы между экранами
+// Этап 3: проекты (список, создание, редактирование, удаление)
 
 
 // ===== 1. ХРАНИЛИЩЕ =====
@@ -87,6 +87,10 @@ var Store = (function () {
     return run('projects', 'readonly', function (s) { return s.getAll(); });
   }
 
+  function getProject(id) {
+    return run('projects', 'readonly', function (s) { return s.get(id); });
+  }
+
   function saveProject(project) {
     project.updatedAt = new Date().toISOString();
     return run('projects', 'readwrite', function (s) { return s.put(project); })
@@ -125,7 +129,7 @@ var Store = (function () {
     });
   }
 
-  // --- Сцены ---
+  // --- Сцены (пригодятся на этапе 4) ---
   function listScenes(projectId) {
     return run('scenes', 'readonly', function (s) {
       return s.index('projectId').getAll(projectId);
@@ -147,6 +151,7 @@ var Store = (function () {
     requestPersistent: requestPersistent,
     listStatuses: listStatuses,
     listProjects: listProjects,
+    getProject: getProject,
     saveProject: saveProject,
     createProject: createProject,
     deleteProject: deleteProject,
@@ -157,92 +162,329 @@ var Store = (function () {
 })();
 
 
-// ===== 2. ВРЕМЕННАЯ ПРОВЕРКА ХРАНИЛИЩА =====
-// Этот блок мы уберём на этапе 3, когда появится настоящий список проектов.
+// ===== 2. ПРИЛОЖЕНИЕ: ЭКРАНЫ И ДЕЙСТВИЯ =====
 
 (function () {
-  var statusElement = document.getElementById('storage-status');
-  var addButton = document.getElementById('add-test-project');
-  var persistentNote = '';
+  var ROUTES = ['projects', 'project', 'projectform', 'confirm'];
+  var EMPTY_TEXT = 'Пока нет проектов. Нажмите «+», чтобы создать первый.';
 
-  function showStatus() {
-    return Store.listProjects().then(function (projects) {
-      statusElement.textContent =
-        'Сохранено проектов: ' + projects.length + '.' + persistentNote;
+  // Элементы страницы
+  var screens = document.querySelectorAll('[data-screen]');
+  var projectsList = document.getElementById('projects-list');
+  var projectsEmpty = document.getElementById('projects-empty');
+  var projectTitle = document.getElementById('project-title');
+  var projectDescription = document.getElementById('project-description');
+  var editButton = document.getElementById('edit-project');
+  var formTitle = document.getElementById('form-title');
+  var nameInput = document.getElementById('project-name');
+  var descInput = document.getElementById('project-description-input');
+  var formError = document.getElementById('form-error');
+  var saveButton = document.getElementById('save-project');
+  var deleteButton = document.getElementById('delete-project');
+  var confirmText = document.getElementById('confirm-text');
+  var confirmYes = document.getElementById('confirm-yes');
+
+  // Состояние
+  var movedInsideApp = false;
+  var renderToken = 0;
+  var currentProjectId = null;
+  var currentFormKey = null;
+  var currentConfirmId = null;
+
+
+  // --- Мелкие помощники ---
+
+  function errorText(error) {
+    return error && error.message ? error.message : 'неизвестная ошибка';
+  }
+
+  // Какой экран указан в адресе (после значка #), например #project/id_abc
+  function parseRoute() {
+    var parts = location.hash.replace('#', '').split('/');
+    var name = parts[0];
+    var param = '';
+    try {
+      param = parts[1] ? decodeURIComponent(parts[1]) : '';
+    } catch (e) {
+      param = '';
+    }
+    if (ROUTES.indexOf(name) === -1) { name = 'projects'; param = ''; }
+    if ((name === 'project' || name === 'confirm') && !param) { name = 'projects'; }
+    if (name === 'projectform' && !param) { param = 'new'; }
+    return { name: name, param: param };
+  }
+
+  function go(hash) {
+    movedInsideApp = true;
+    location.hash = hash;
+  }
+
+  // На какой экран ведёт «Назад», если историю использовать нельзя
+  function parentHash(route) {
+    if (route.name === 'projectform') {
+      return route.param === 'new' ? 'projects' : 'project/' + encodeURIComponent(route.param);
+    }
+    if (route.name === 'confirm') {
+      return 'projectform/' + encodeURIComponent(route.param);
+    }
+    return 'projects';
+  }
+
+  function goBack() {
+    if (movedInsideApp) {
+      history.back();
+    } else {
+      // Страницу обновили или открыли сразу на глубоком экране
+      location.replace('#' + parentHash(parseRoute()));
+    }
+  }
+
+
+  // --- Черновик формы (хранится, пока не нажмёте «Сохранить» или «Отмена») ---
+
+  function draftGet(key) {
+    try {
+      var raw = sessionStorage.getItem('vp-draft:' + key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function draftSet(key, value) {
+    try { sessionStorage.setItem('vp-draft:' + key, JSON.stringify(value)); } catch (e) {}
+  }
+
+  function draftClear(key) {
+    try { sessionStorage.removeItem('vp-draft:' + key); } catch (e) {}
+  }
+
+  function saveDraftFromFields() {
+    if (currentFormKey) {
+      draftSet(currentFormKey, { name: nameInput.value, description: descInput.value });
+    }
+  }
+
+
+  // --- Экран «Мои проекты» ---
+
+  function renderProjects(token) {
+    Store.listProjects().then(function (projects) {
+      if (token !== renderToken) { return; }
+      projects.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+      projectsList.textContent = '';
+      projects.forEach(function (project) {
+        var card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'card';
+
+        var title = document.createElement('span');
+        title.className = 'card-title';
+        title.textContent = project.name;
+        card.appendChild(title);
+
+        if (project.description) {
+          var text = document.createElement('span');
+          text.className = 'card-text';
+          text.textContent = project.description;
+          card.appendChild(text);
+        }
+
+        card.addEventListener('click', function () {
+          go('project/' + encodeURIComponent(project.id));
+        });
+        projectsList.appendChild(card);
+      });
+      projectsEmpty.textContent = EMPTY_TEXT;
+      projectsEmpty.hidden = projects.length > 0;
     }).catch(function (error) {
-      var reason = error && error.message ? error.message : 'неизвестная ошибка';
-      statusElement.textContent = 'Хранилище недоступно: ' + reason;
+      if (token !== renderToken) { return; }
+      projectsEmpty.textContent = 'Хранилище недоступно: ' + errorText(error);
+      projectsEmpty.hidden = false;
     });
   }
 
-  if (!window.indexedDB) {
-    statusElement.textContent = 'Этот браузер не поддерживает хранилище.';
-    return;
+
+  // --- Экран «Проект» ---
+
+  function renderProject(id, token) {
+    currentProjectId = null;
+    Store.getProject(id).then(function (project) {
+      if (token !== renderToken) { return; }
+      if (!project) { location.replace('#projects'); return; }
+      currentProjectId = project.id;
+      projectTitle.textContent = project.name;
+      projectDescription.textContent = project.description || 'Описание не указано.';
+    }).catch(function () {
+      if (token === renderToken) { location.replace('#projects'); }
+    });
   }
 
-  addButton.addEventListener('click', function () {
-    Store.createProject('Тестовый проект', '').then(showStatus).catch(function (error) {
-      statusElement.textContent = 'Не удалось сохранить: ' + (error && error.message);
+  editButton.addEventListener('click', function () {
+    if (currentProjectId) {
+      go('projectform/' + encodeURIComponent(currentProjectId));
+    }
+  });
+
+
+  // --- Форма проекта ---
+
+  function showFormError(message) {
+    formError.textContent = message;
+    formError.hidden = false;
+  }
+
+  function renderForm(param, token) {
+    var isNew = param === 'new';
+    currentFormKey = isNew ? 'new' : param;
+    formTitle.textContent = isNew ? 'Новый проект' : 'Изменить проект';
+    deleteButton.hidden = isNew;
+    formError.hidden = true;
+
+    var load = isNew
+      ? Promise.resolve({ name: '', description: '' })
+      : Store.getProject(param);
+
+    load.then(function (project) {
+      if (token !== renderToken) { return; }
+      if (!project) { location.replace('#projects'); return; }
+      var draft = draftGet(currentFormKey);
+      nameInput.value = draft ? draft.name : project.name;
+      descInput.value = draft ? draft.description : (project.description || '');
+    }).catch(function (error) {
+      if (token === renderToken) { showFormError('Не удалось загрузить: ' + errorText(error)); }
+    });
+  }
+
+  nameInput.addEventListener('input', saveDraftFromFields);
+  descInput.addEventListener('input', saveDraftFromFields);
+
+  saveButton.addEventListener('click', function () {
+    var name = nameInput.value.trim();
+    var description = descInput.value.trim();
+    if (!name) {
+      showFormError('Введите название проекта.');
+      nameInput.focus();
+      return;
+    }
+
+    var key = currentFormKey;
+    var saving;
+    formError.hidden = true;
+    saveButton.disabled = true;
+
+    if (key === 'new') {
+      saving = Store.createProject(name, description).then(function (project) {
+        draftClear(key);
+        // Заменяем форму на экран проекта, чтобы «Назад» не возвращал в пустую форму
+        location.replace('#project/' + encodeURIComponent(project.id));
+      });
+    } else {
+      saving = Store.getProject(key).then(function (project) {
+        if (!project) { throw new Error('проект не найден'); }
+        project.name = name;
+        project.description = description;
+        return Store.saveProject(project);
+      }).then(function () {
+        draftClear(key);
+        if (movedInsideApp) {
+          history.back();
+        } else {
+          location.replace('#project/' + encodeURIComponent(key));
+        }
+      });
+    }
+
+    saving.catch(function (error) {
+      showFormError('Не удалось сохранить: ' + errorText(error));
+    }).then(function () {
+      saveButton.disabled = false;
     });
   });
 
-  Store.requestPersistent().then(function (ok) {
-    persistentNote = ok ? ' Постоянное хранение включено.' : '';
-  }).then(showStatus);
-})();
+  deleteButton.addEventListener('click', function () {
+    if (currentFormKey && currentFormKey !== 'new') {
+      go('confirm/' + encodeURIComponent(currentFormKey));
+    }
+  });
 
 
-// ===== 3. ПЕРЕХОДЫ МЕЖДУ ЭКРАНАМИ =====
+  // --- Подтверждение удаления ---
 
-(function () {
-  // Для каждого экрана: на какой экран возвращает кнопка «Назад»
-  var PARENT = { project: 'projects', scene: 'project' };
-
-  var screens = document.querySelectorAll('[data-screen]');
-  var movedInsideApp = false;
-
-  // Какой экран указан в адресе (после значка #)
-  function currentName() {
-    var name = location.hash.replace('#', '');
-    var exists = document.querySelector('[data-screen="' + name + '"]');
-    return exists ? name : 'projects';
+  function renderConfirm(id, token) {
+    currentConfirmId = null;
+    confirmText.textContent = '';
+    Store.getProject(id).then(function (project) {
+      if (token !== renderToken) { return; }
+      if (!project) { location.replace('#projects'); return; }
+      currentConfirmId = project.id;
+      confirmText.textContent =
+        'Проект «' + project.name + '» и все его сцены будут удалены без возможности восстановления.';
+    }).catch(function () {
+      if (token === renderToken) { location.replace('#projects'); }
+    });
   }
 
-  // Показать нужный экран, остальные спрятать
+  confirmYes.addEventListener('click', function () {
+    var id = currentConfirmId;
+    if (!id) { return; }
+    confirmYes.disabled = true;
+    Store.deleteProject(id).then(function () {
+      draftClear(id);
+      location.replace('#projects');
+    }).catch(function (error) {
+      confirmText.textContent = 'Не удалось удалить: ' + errorText(error);
+    }).then(function () {
+      confirmYes.disabled = false;
+    });
+  });
+
+
+  // --- Показ нужного экрана ---
+
   function show() {
-    var name = currentName();
+    var route = parseRoute();
+    var token = ++renderToken;
+
     for (var i = 0; i < screens.length; i++) {
-      screens[i].hidden = screens[i].getAttribute('data-screen') !== name;
+      screens[i].hidden = screens[i].getAttribute('data-screen') !== route.name;
     }
     window.scrollTo(0, 0);
+
+    if (route.name === 'projects') { renderProjects(token); }
+    if (route.name === 'project') { renderProject(route.param, token); }
+    if (route.name === 'projectform') { renderForm(route.param, token); }
+    if (route.name === 'confirm') { renderConfirm(route.param, token); }
   }
 
-  // Нажатия на кнопки
+
+  // --- Нажатия на кнопки навигации ---
+
   document.addEventListener('click', function (event) {
     var goButton = event.target.closest('[data-go]');
     if (goButton) {
-      movedInsideApp = true;
-      location.hash = goButton.getAttribute('data-go');
+      go(goButton.getAttribute('data-go'));
       return;
     }
 
     var backButton = event.target.closest('[data-back]');
     if (backButton) {
-      if (movedInsideApp) {
-        history.back();
-      } else {
-        // Страницу обновили или открыли сразу на глубоком экране
-        location.replace('#' + (PARENT[currentName()] || 'projects'));
+      // Кнопка «Отмена» в форме удаляет недописанный черновик
+      if (backButton.classList.contains('btn-secondary') && parseRoute().name === 'projectform') {
+        draftClear(currentFormKey);
       }
+      goBack();
     }
   });
 
   // Кнопка «Назад» в Chrome и в Android меняет адрес: просто показываем нужный экран
   window.addEventListener('hashchange', show);
 
-  // Первый запуск
-  if (!location.hash) {
-    history.replaceState(null, '', '#projects');
-  }
-  show();
-})();
+
+  // --- Первый запуск ---
+
+  // Один раз удаляем тестовые проекты этапа 2
+  function cleanupTestProjects() {
+    var done = false;
+    try { done = localStorage.getItem('vp-test-cleanup') === 'done'; } catch (e) {}
+    if (done) {
