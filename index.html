@@ -10,37 +10,60 @@
 <body>
   <main>
 
+    <!-- Экран 1: Мои проекты -->
     <section class="screen" data-screen="projects">
       <header class="topbar">
         <h1>Video Planner</h1>
       </header>
       <div class="content">
-        <p class="hint">Здесь будет список ваших проектов.</p>
-        <p class="hint" id="storage-status">Проверка хранилища…</p>
-        <button class="btn" type="button" id="add-test-project">Добавить тестовый проект</button>
-        <button class="btn" type="button" data-go="project">Открыть проект (тест)</button>
+        <p class="hint" id="projects-empty" hidden>Пока нет проектов. Нажмите «+», чтобы создать первый.</p>
+        <div class="list" id="projects-list"></div>
       </div>
+      <button class="fab" type="button" data-go="projectform/new" aria-label="Новый проект">+</button>
     </section>
 
+    <!-- Экран 2: Проект -->
     <section class="screen" data-screen="project" hidden>
       <header class="topbar">
         <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
-        <h1>Проект</h1>
+        <h1 id="project-title">Проект</h1>
+        <button class="icon-btn" type="button" id="edit-project" aria-label="Изменить проект">✎</button>
       </header>
       <div class="content">
-        <p class="hint">Здесь будут прогресс проекта и список сцен.</p>
-        <button class="btn" type="button" data-go="scene">Открыть сцену (тест)</button>
+        <p class="hint" id="project-description"></p>
+        <p class="hint">Прогресс и список сцен появятся на следующем этапе.</p>
       </div>
     </section>
 
-    <section class="screen" data-screen="scene" hidden>
+    <!-- Форма проекта: создание и редактирование -->
+    <section class="screen" data-screen="projectform" hidden>
       <header class="topbar">
         <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
-        <h1>Сцена</h1>
+        <h1 id="form-title">Новый проект</h1>
       </header>
       <div class="content">
-        <p class="hint">Здесь будет форма создания и редактирования сцены.</p>
-        <button class="btn" type="button" data-back>Вернуться к проекту</button>
+        <div class="field">
+          <label for="project-name">Название *</label>
+          <input id="project-name" type="text" maxlength="80" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="project-description-input">Описание</label>
+          <textarea id="project-description-input" rows="4" maxlength="500"></textarea>
+        </div>
+        <p class="error" id="form-error" hidden></p>
+        <button class="btn" type="button" id="save-project">Сохранить</button>
+        <button class="btn btn-secondary" type="button" data-back>Отмена</button>
+        <button class="btn btn-danger" type="button" id="delete-project" hidden>Удалить проект</button>
+      </div>
+    </section>
+
+    <!-- Подтверждение удаления проекта -->
+    <section class="screen screen-center" data-screen="confirm" hidden>
+      <div class="confirm-card">
+        <h2>Удалить проект?</h2>
+        <p class="hint" id="confirm-text"></p>
+        <button class="btn btn-danger" type="button" id="confirm-yes">Да, удалить</button>
+        <button class="btn btn-secondary" type="button" data-back>Отмена</button>
       </div>
     </section>
 
