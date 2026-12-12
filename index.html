@@ -5,21 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0F1115">
   <title>Video Planner</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script>
     // Показывает ошибки программы прямо на экране (для проверки)
-    window.addEventListener('error', function (e) {
-      var file = e.filename ? e.filename.split('/').pop() : '';
+    function showFatal(text) {
       document.body.insertAdjacentHTML('afterbegin',
         '<pre style="color:#FF8A8A;white-space:pre-wrap;padding:12px;margin:0;background:#2A1518">' +
-        'Ошибка: ' + e.message + ' (' + file + ', строка ' + e.lineno + ')</pre>');
+        text + '</pre>');
+    }
+    window.addEventListener('error', function (e) {
+      var file = e.filename ? e.filename.split('/').pop() : '';
+      showFatal('Ошибка: ' + e.message + ' (' + file + ', строка ' + e.lineno + ')');
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      showFatal('Ошибка: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
     });
   </script>
 </head>
 <body>
   <main>
 
-    <!-- Экран 1: Мои проекты -->
+    <!-- Экран: Мои проекты -->
     <section class="screen" data-screen="projects">
       <header class="topbar">
         <h1>Video Planner</h1>
@@ -31,7 +37,7 @@
       <button class="fab" type="button" data-go="projectform/new" aria-label="Новый проект">+</button>
     </section>
 
-    <!-- Экран 2: Проект -->
+    <!-- Экран: Проект со списком сцен -->
     <section class="screen" data-screen="project" hidden>
       <header class="topbar">
         <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
@@ -40,11 +46,17 @@
       </header>
       <div class="content">
         <p class="hint" id="project-description"></p>
-        <p class="hint">Прогресс и список сцен появятся на следующем этапе.</p>
+        <div class="progress-block">
+          <p class="progress-text" id="project-progress-text"></p>
+          <div id="project-progress"></div>
+        </div>
+        <p class="hint" id="scenes-empty" hidden></p>
+        <div class="list" id="scenes-list"></div>
       </div>
+      <button class="fab" type="button" id="add-scene" aria-label="Новая сцена">+</button>
     </section>
 
-    <!-- Форма проекта: создание и редактирование -->
+    <!-- Экран: форма проекта -->
     <section class="screen" data-screen="projectform" hidden>
       <header class="topbar">
         <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
@@ -66,7 +78,7 @@
       </div>
     </section>
 
-    <!-- Подтверждение удаления проекта -->
+    <!-- Экран: подтверждение удаления проекта -->
     <section class="screen screen-center" data-screen="confirm" hidden>
       <div class="confirm-card">
         <h2>Удалить проект?</h2>
@@ -76,7 +88,71 @@
       </div>
     </section>
 
+    <!-- Экран: форма сцены -->
+    <section class="screen" data-screen="sceneform" hidden>
+      <header class="topbar">
+        <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
+        <h1 id="scene-form-title">Новая сцена</h1>
+      </header>
+      <div class="content">
+        <div class="field">
+          <label for="scene-title-input">Название *</label>
+          <input id="scene-title-input" type="text" maxlength="100" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="scene-description-input">Описание / сценарий</label>
+          <textarea id="scene-description-input" rows="4" maxlength="2000"></textarea>
+        </div>
+        <div class="field">
+          <label for="scene-setting-input">Место действия / окружение</label>
+          <input id="scene-setting-input" type="text" maxlength="200" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="scene-notes-input">Заметки</label>
+          <textarea id="scene-notes-input" rows="3" maxlength="2000"></textarea>
+        </div>
+        <div class="field">
+          <label for="scene-duration-input">Длительность, сек (по желанию)</label>
+          <input id="scene-duration-input" type="text" inputmode="numeric" maxlength="6" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>Статус</label>
+          <div class="tiles" id="scene-status-tiles"></div>
+        </div>
+        <p class="error" id="scene-error" hidden></p>
+        <button class="btn" type="button" id="save-scene">Сохранить</button>
+        <button class="btn btn-secondary" type="button" data-back>Отмена</button>
+        <button class="btn btn-danger" type="button" id="delete-scene" hidden>Удалить сцену</button>
+      </div>
+    </section>
+
+    <!-- Экран: подтверждение удаления сцены -->
+    <section class="screen screen-center" data-screen="scenedelete" hidden>
+      <div class="confirm-card">
+        <h2>Удалить сцену?</h2>
+        <p class="hint" id="scene-confirm-text"></p>
+        <button class="btn btn-danger" type="button" id="scene-confirm-yes">Да, удалить</button>
+        <button class="btn btn-secondary" type="button" data-back>Отмена</button>
+      </div>
+    </section>
+
+    <!-- Меню выбора статуса (выезжает снизу) -->
+    <div class="sheet-backdrop" id="status-sheet" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="status-sheet-title">
+        <div class="sheet-handle"></div>
+        <p class="sheet-title" id="status-sheet-title"></p>
+        <div id="status-options"></div>
+      </div>
+    </div>
+
   </main>
-  <script src="app.js?v=3"></script>
+
+  <script src="store.js?v=4"></script>
+  <script src="core.js?v=4"></script>
+  <script src="projects.js?v=4"></script>
+  <script src="scenes.js?v=4"></script>
+  <script src="scene-form.js?v=4"></script>
+  <script src="main.js?v=4"></script>
 </body>
 </html>
+<!-- КОНЕЦ index.html -->
