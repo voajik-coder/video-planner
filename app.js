@@ -487,4 +487,20 @@ var Store = (function () {
   function cleanupTestProjects() {
     var done = false;
     try { done = localStorage.getItem('vp-test-cleanup') === 'done'; } catch (e) {}
-    if (done) {
+    if (done) { return Promise.resolve(); }
+
+    return Store.listProjects().then(function (projects) {
+      var tests = projects.filter(function (p) { return p.name === 'Тестовый проект'; });
+      return Promise.all(tests.map(function (p) { return Store.deleteProject(p.id); }));
+    }).then(function () {
+      try { localStorage.setItem('vp-test-cleanup', 'done'); } catch (e) {}
+    });
+  }
+
+  if (!location.hash) {
+    history.replaceState(null, '', '#projects');
+  }
+
+  Store.requestPersistent();
+  cleanupTestProjects().catch(function () {}).then(show);
+})();
