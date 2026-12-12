@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0F1115">
   <title>Video Planner</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
+  <script>
+    // Показывает ошибки программы прямо на экране (для проверки)
+    window.addEventListener('error', function (e) {
+      var file = e.filename ? e.filename.split('/').pop() : '';
+      document.body.insertAdjacentHTML('afterbegin',
+        '<pre style="color:#FF8A8A;white-space:pre-wrap;padding:12px;margin:0;background:#2A1518">' +
+        'Ошибка: ' + e.message + ' (' + file + ', строка ' + e.lineno + ')</pre>');
+    });
+  </script>
 </head>
 <body>
   <main>
@@ -68,6 +77,6 @@
     </section>
 
   </main>
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
