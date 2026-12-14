@@ -1,9 +1,10 @@
-// Video Planner: хранилище (IndexedDB)
-// Всё общение с базой данных в браузере проходит только через этот файл.
+// Video Planner: хранилище (IndexedDB), версия базы 2
+// Всё общение с базой данных в браузере проходит только через этот файл
+// и через файлы-расширения (store-ideas.js), которые пользуются Store.open и Store.run.
 
 var Store = (function () {
   var DB_NAME = 'video-planner';
-  var DB_VERSION = 1;
+  var DB_VERSION = 2;
   var dbPromise = null;
 
   // Список статусов хранится как данные, чтобы его можно было расширять
@@ -14,26 +15,52 @@ var Store = (function () {
     { id: 'done', label: 'Готова', color: '#5FD38D', order: 4, isDone: true }
   ];
 
-  // Открыть базу (при первом запуске создаёт «полки» и кладёт на них статусы)
+  // Открыть базу. При обновлении версии достраивает недостающие «полки».
   function open() {
     if (!dbPromise) {
       dbPromise = new Promise(function (resolve, reject) {
         var request = indexedDB.open(DB_NAME, DB_VERSION);
 
-        request.onupgradeneeded = function () {
+        request.onupgradeneeded = function (event) {
           var db = request.result;
-          db.createObjectStore('statuses', { keyPath: 'id' });
-          db.createObjectStore('projects', { keyPath: 'id' });
-          var scenes = db.createObjectStore('scenes', { keyPath: 'id' });
-          scenes.createIndex('projectId', 'projectId', { unique: false });
+          var oldVersion = event.oldVersion;
 
-          var statuses = request.transaction.objectStore('statuses');
-          DEFAULT_STATUSES.forEach(function (status) {
-            statuses.put(status);
-          });
+          // Версия 1: статусы, проекты, сцены
+          if (oldVersion < 1) {
+            db.createObjectStore('statuses', { keyPath: 'id' });
+            db.createObjectStore('projects', { keyPath: 'id' });
+            var scenes = db.createObjectStore('scenes', { keyPath: 'id' });
+            scenes.createIndex('projectId', 'projectId', { unique: false });
+
+            var statuses = request.transaction.objectStore('statuses');
+            DEFAULT_STATUSES.forEach(function (status) {
+              statuses.put(status);
+            });
+          }
+
+          // Версия 2: идеи и источники
+          if (oldVersion < 2) {
+            db.createObjectStore('ideas', { keyPath: 'id' });
+            var sources = db.createObjectStore('sources', { keyPath: 'id' });
+            sources.createIndex('projectId', 'projectId', { unique: false });
+          }
         };
 
-        request.onsuccess = function () { resolve(request.result); };
+        request.onblocked = function () {
+          if (typeof showFatal === 'function') {
+            showFatal('Закройте другие вкладки с этим приложением и обновите страницу.');
+          }
+        };
+
+        request.onsuccess = function () {
+          var db = request.result;
+          // Если другая вкладка обновит базу, эта соединение закрываем
+          db.onversionchange = function () {
+            db.close();
+            dbPromise = null;
+          };
+          resolve(db);
+        };
         request.onerror = function () { reject(request.error); };
       });
     }
@@ -104,21 +131,25 @@ var Store = (function () {
     });
   }
 
-  // Удаляет проект вместе со всеми его сценами
+  // Удаляет проект вместе со всеми его сценами и источниками
   function deleteProject(id) {
     return open().then(function (db) {
       return new Promise(function (resolve, reject) {
-        var tx = db.transaction(['projects', 'scenes'], 'readwrite');
+        var tx = db.transaction(['projects', 'scenes', 'sources'], 'readwrite');
         tx.objectStore('projects').delete(id);
-        var cursorRequest = tx.objectStore('scenes').index('projectId')
-          .openCursor(IDBKeyRange.only(id));
-        cursorRequest.onsuccess = function () {
-          var cursor = cursorRequest.result;
-          if (cursor) {
-            cursor.delete();
-            cursor.continue();
-          }
-        };
+
+        ['scenes', 'sources'].forEach(function (name) {
+          var cursorRequest = tx.objectStore(name).index('projectId')
+            .openCursor(IDBKeyRange.only(id));
+          cursorRequest.onsuccess = function () {
+            var cursor = cursorRequest.result;
+            if (cursor) {
+              cursor.delete();
+              cursor.continue();
+            }
+          };
+        });
+
         tx.oncomplete = function () { resolve(); };
         tx.onerror = tx.onabort = function () { reject(tx.error); };
       });
@@ -168,6 +199,8 @@ var Store = (function () {
   }
 
   return {
+    open: open,
+    run: run,
     newId: newId,
     requestPersistent: requestPersistent,
     listStatuses: listStatuses,
