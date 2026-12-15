@@ -1,8 +1,8 @@
-// Video Planner: резервная копия (экспорт и импорт)
+// Video Planner: резервная копия (экспорт и импорт), формат версии 2
 
 (function () {
   var APP_ID = 'video-planner';
-  var FORMAT_VERSION = 1;
+  var FORMAT_VERSION = 2;
   var MAX_FILE_BYTES = 20 * 1024 * 1024;
 
   var summaryEl = document.getElementById('backup-summary');
@@ -55,10 +55,11 @@
   // --- Экран «Резервная копия» ---
 
   function refreshSummary() {
-    return Promise.all([Store.listProjects(), Store.listAllScenes()]).then(function (r) {
+    return Promise.all([Store.listProjects(), Store.listAllScenes(), Store.listIdeas()]).then(function (r) {
       var last = getLastBackup();
       summaryEl.textContent =
-        'Сейчас в приложении: проектов — ' + r[0].length + ', сцен — ' + r[1].length + '.\n' +
+        'Сейчас в приложении: проектов — ' + r[0].length + ', сцен — ' + r[1].length +
+        ', идей — ' + r[2].length + '.\n' +
         (last ? 'Последняя копия сохранена: ' + last + '.' : 'Копия ещё ни разу не сохранялась.');
     });
   }
@@ -80,14 +81,22 @@
 
   exportButton.addEventListener('click', function () {
     exportButton.disabled = true;
-    Promise.all([Store.listStatuses(), Store.listProjects(), Store.listAllScenes()]).then(function (r) {
+    Promise.all([
+      Store.listStatuses(),
+      Store.listProjects(),
+      Store.listAllScenes(),
+      Store.listIdeas(),
+      Store.listAllSources()
+    ]).then(function (r) {
       var data = {
         app: APP_ID,
         version: FORMAT_VERSION,
         exportedAt: new Date().toISOString(),
         statuses: r[0],
         projects: r[1],
-        scenes: r[2]
+        scenes: r[2],
+        ideas: r[3],
+        sources: r[4]
       };
       download(JSON.stringify(data, null, 2), 'video-planner-backup-' + todayString() + '.json');
       setLastBackup(todayString());
@@ -117,7 +126,7 @@
     if (!data || data.app !== APP_ID) {
       return { error: 'Это не файл резервной копии Video Planner.' };
     }
-    if (data.version !== FORMAT_VERSION) {
+    if (data.version !== 1 && data.version !== 2) {
       return { error: 'Эта версия копии не поддерживается (версия файла: ' + data.version + ').' };
     }
     if (!Array.isArray(data.projects) || !Array.isArray(data.scenes)) {
@@ -129,6 +138,7 @@
     statuses.forEach(function (s) { statusIds[s.id] = true; });
     var defaultStatus = statuses.length ? statuses[0].id : 'idea';
 
+    // Проекты
     var projectIds = {};
     var projects = [];
     for (var i = 0; i < data.projects.length; i++) {
@@ -149,6 +159,7 @@
       });
     }
 
+    // Сцены
     var sceneIds = {};
     var scenes = [];
     for (var j = 0; j < data.scenes.length; j++) {
@@ -182,7 +193,62 @@
       });
     }
 
-    return { projects: projects, scenes: scenes, exportedAt: text(data.exportedAt, '') };
+    // Идеи (в копиях версии 1 их нет)
+    var rawIdeas = Array.isArray(data.ideas) ? data.ideas : [];
+    var ideaIds = {};
+    var ideas = [];
+    for (var k = 0; k < rawIdeas.length; k++) {
+      var d = rawIdeas[k];
+      if (!d || typeof d.id !== 'string' || !d.id || typeof d.title !== 'string' || !d.title.trim()) {
+        return { error: 'Идея №' + (k + 1) + ' в файле заполнена неверно.' };
+      }
+      if (ideaIds[d.id]) {
+        return { error: 'В файле повторяются идеи.' };
+      }
+      ideaIds[d.id] = true;
+      ideas.push({
+        id: d.id,
+        title: d.title,
+        note: text(d.note, ''),
+        link: text(d.link, ''),
+        createdAt: text(d.createdAt, now),
+        updatedAt: text(d.updatedAt, now)
+      });
+    }
+
+    // Источники проектов (в копиях версии 1 их нет)
+    var rawSources = Array.isArray(data.sources) ? data.sources : [];
+    var sourceIds = {};
+    var sources = [];
+    for (var m = 0; m < rawSources.length; m++) {
+      var r = rawSources[m];
+      if (!r || typeof r.id !== 'string' || !r.id ||
+          typeof r.projectId !== 'string' || !projectIds[r.projectId]) {
+        return { error: 'Источник №' + (m + 1) + ' в файле заполнен неверно.' };
+      }
+      if (sourceIds[r.id]) {
+        return { error: 'В файле повторяются источники.' };
+      }
+      sourceIds[r.id] = true;
+      sources.push({
+        id: r.id,
+        projectId: r.projectId,
+        type: r.type === 'text' ? 'text' : 'link',
+        title: text(r.title, ''),
+        url: text(r.url, ''),
+        note: text(r.note, ''),
+        createdAt: text(r.createdAt, now),
+        updatedAt: text(r.updatedAt, now)
+      });
+    }
+
+    return {
+      projects: projects,
+      scenes: scenes,
+      ideas: ideas,
+      sources: sources,
+      exportedAt: text(data.exportedAt, '')
+    };
   }
 
 
@@ -215,20 +281,26 @@
     });
   });
 
-  // Замена всех проектов и сцен одной операцией: либо всё, либо ничего
-  function replaceAll(projects, scenes) {
+  // Замена всех данных одной операцией: либо всё, либо ничего
+  function replaceAll(data) {
     return new Promise(function (resolve, reject) {
       var request = indexedDB.open('video-planner');
       request.onerror = function () { reject(request.error); };
       request.onsuccess = function () {
         var db = request.result;
-        var tx = db.transaction(['projects', 'scenes'], 'readwrite');
-        var projectStore = tx.objectStore('projects');
-        var sceneStore = tx.objectStore('scenes');
-        projectStore.clear();
-        sceneStore.clear();
-        projects.forEach(function (p) { projectStore.put(p); });
-        scenes.forEach(function (s) { sceneStore.put(s); });
+        var names = ['projects', 'scenes', 'ideas', 'sources'];
+        var lists = {
+          projects: data.projects,
+          scenes: data.scenes,
+          ideas: data.ideas,
+          sources: data.sources
+        };
+        var tx = db.transaction(names, 'readwrite');
+        names.forEach(function (name) {
+          var store = tx.objectStore(name);
+          store.clear();
+          lists[name].forEach(function (item) { store.put(item); });
+        });
         tx.oncomplete = function () { db.close(); resolve(); };
         tx.onerror = tx.onabort = function () { db.close(); reject(tx.error); };
       };
@@ -243,8 +315,9 @@
     var date = pendingImport.exportedAt ? ', создана ' + pendingImport.exportedAt.slice(0, 10) : '';
     importText.textContent =
       'В файле: проектов — ' + pendingImport.projects.length +
-      ', сцен — ' + pendingImport.scenes.length + date + '.\n\n' +
-      'Все текущие проекты и сцены на этом телефоне будут заменены данными из файла. ' +
+      ', сцен — ' + pendingImport.scenes.length +
+      ', идей — ' + pendingImport.ideas.length + date + '.\n\n' +
+      'Все текущие данные на этом телефоне будут заменены данными из файла. ' +
       'Отменить это нельзя, поэтому сначала сохраните свежую копию, если текущие данные важны.';
   }
 
@@ -252,9 +325,10 @@
     var data = pendingImport;
     if (!data) { return; }
     importYes.disabled = true;
-    replaceAll(data.projects, data.scenes).then(function () {
+    replaceAll(data).then(function () {
       flash = {
-        text: 'Данные восстановлены: проектов — ' + data.projects.length + ', сцен — ' + data.scenes.length + '.',
+        text: 'Данные восстановлены: проектов — ' + data.projects.length +
+          ', сцен — ' + data.scenes.length + ', идей — ' + data.ideas.length + '.',
         error: false
       };
       pendingImport = null;
