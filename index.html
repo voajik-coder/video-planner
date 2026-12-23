@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0F1115">
   <title>Video Planner</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <script>
     // Показывает ошибки программы прямо на экране (для проверки)
     function showFatal(text) {
@@ -97,7 +97,7 @@
       </div>
     </section>
 
-    <!-- Экран: Проект со списком сцен -->
+    <!-- Экран: Проект со списком сцен и источниками -->
     <section class="screen" data-screen="project" hidden>
       <header class="topbar">
         <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
@@ -112,8 +112,55 @@
         </div>
         <p class="hint" id="scenes-empty" hidden></p>
         <div class="list" id="scenes-list"></div>
+
+        <div class="section">
+          <h2 class="section-title">Источники</h2>
+          <p class="hint" id="sources-empty" hidden></p>
+          <div class="list" id="sources-list"></div>
+          <button class="btn btn-secondary" type="button" id="add-source">Добавить источник</button>
+        </div>
       </div>
       <button class="fab" type="button" id="add-scene" aria-label="Новая сцена">+</button>
+    </section>
+
+    <!-- Экран: форма источника -->
+    <section class="screen" data-screen="sourceform" hidden>
+      <header class="topbar">
+        <button class="icon-btn" type="button" data-back aria-label="Назад">←</button>
+        <h1 id="source-form-title">Новый источник</h1>
+      </header>
+      <div class="content">
+        <div class="field">
+          <label>Тип источника</label>
+          <div class="tiles" id="source-type-tiles"></div>
+        </div>
+        <div class="field">
+          <label for="source-title-input">Название (по желанию)</label>
+          <input id="source-title-input" type="text" maxlength="120" autocomplete="off">
+        </div>
+        <div class="field" id="source-url-field">
+          <label for="source-url-input">Ссылка</label>
+          <input id="source-url-input" type="text" inputmode="url" maxlength="500" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="source-note-input">Заметка или текст источника</label>
+          <textarea id="source-note-input" rows="6" maxlength="10000"></textarea>
+        </div>
+        <p class="error" id="source-error" hidden></p>
+        <button class="btn" type="button" id="save-source">Сохранить</button>
+        <button class="btn btn-secondary" type="button" data-back>Отмена</button>
+        <button class="btn btn-danger" type="button" id="delete-source" hidden>Удалить источник</button>
+      </div>
+    </section>
+
+    <!-- Экран: подтверждение удаления источника -->
+    <section class="screen screen-center" data-screen="sourcedelete" hidden>
+      <div class="confirm-card">
+        <h2>Удалить источник?</h2>
+        <p class="hint" id="source-confirm-text"></p>
+        <button class="btn btn-danger" type="button" id="source-confirm-yes">Да, удалить</button>
+        <button class="btn btn-secondary" type="button" data-back>Отмена</button>
+      </div>
     </section>
 
     <!-- Экран: форма проекта -->
@@ -233,15 +280,16 @@
 
   </main>
 
-  <script src="store.js?v=6"></script>
-  <script src="store-ideas.js?v=6"></script>
-  <script src="core.js?v=6"></script>
-  <script src="projects.js?v=6"></script>
-  <script src="scenes.js?v=6"></script>
-  <script src="scene-form.js?v=6"></script>
-  <script src="ideas.js?v=6"></script>
-  <script src="backup.js?v=6"></script>
-  <script src="main.js?v=6"></script>
+  <script src="store.js?v=7"></script>
+  <script src="store-ideas.js?v=7"></script>
+  <script src="core.js?v=7"></script>
+  <script src="projects.js?v=7"></script>
+  <script src="scenes.js?v=7"></script>
+  <script src="scene-form.js?v=7"></script>
+  <script src="sources.js?v=7"></script>
+  <script src="ideas.js?v=7"></script>
+  <script src="backup.js?v=7"></script>
+  <script src="main.js?v=7"></script>
 </body>
 </html>
 <!-- КОНЕЦ index.html -->
