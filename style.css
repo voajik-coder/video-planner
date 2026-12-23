@@ -480,3 +480,42 @@ textarea:focus {
 }
 
 /* КОНЕЦ style.css, часть 2 */
+
+/* ===== Блок «Источники» на экране проекта ===== */
+
+#scenes-list {
+  padding-bottom: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 88px;
+}
+
+.section .list {
+  padding-bottom: 0;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.source-card {
+  cursor: pointer;
+}
+
+.card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* КОНЕЦ style.css, часть 3 */
